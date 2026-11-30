@@ -180,6 +180,7 @@ var (
 	findJunkI1Group = flagGroup{"AmneziaWG init packet", []flagSpec{
 		{"", "gen-i1", "PROTO", "generate the init packet per attempt: quic, dns, sip, stun or random"},
 		{"", "i1-sni", "HOST", "host to mimic in the generated I1 (default: a random well-known host)"},
+		{"", "i1", "PKT", "custom init packet, or \"none\" to send none (default: built-in iCloud probe)"},
 	}}
 
 	plainGroup = flagGroup{"Output", []flagSpec{
@@ -254,16 +255,16 @@ func awg31Specs() []flagSpec {
 	}
 	return append(specs,
 		flagSpec{"", "disable-cookies", "", "never send cookie replies, a fingerprint under active probing"},
-		flagSpec{"", "random-trailers", "", "append random bytes to handshake packets and zeroes inside data packets"},
+		flagSpec{"", "random-trailers", "", "append random bytes to handshake packets and zeroes inside data packets, -random-trailers=false to turn off"},
 	)
 }
 
 func addAWG31Flags(fs *flag.FlagSet) {
 	for _, p := range awg31Ranges {
-		fs.StringVar(&p.value, p.flag, "", "")
+		fs.StringVar(&p.value, p.flag, p.value, "")
 	}
 	fs.BoolVar(&awgDisableCookies, "disable-cookies", false, "")
-	fs.BoolVar(&awgRandomTrailers, "random-trailers", false, "")
+	fs.BoolVar(&awgRandomTrailers, "random-trailers", awgRandomTrailers, "")
 }
 
 func addI1GenFlags(fs *flag.FlagSet, o *options) {
@@ -325,6 +326,7 @@ func setupRegisterFlags(fs *flag.FlagSet, o *options) {
 
 func setupFindJunkFlags(fs *flag.FlagSet, o *options) {
 	addNetFlags(fs, o)
+	fs.StringVar(&awgI1, "i1", awgI1, "")
 	addI1GenFlags(fs, o)
 	intFlag(fs, &o.tunnelParallel, defaultTunnelJobs, "jt", "tunnel-jobs")
 	intFlagValidate(fs, &o.perSubnet, findJunkSample, "n", "sample", validateSample)
