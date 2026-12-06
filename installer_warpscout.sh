@@ -68,7 +68,7 @@ FIND_JUNK_LOG="/opt/root/warpscout-find-junk.log"
 # Официальные релизы (arm64 / mips / mipsle softfloat и др.)
 GITHUB_REPO="vernette/warpscout"
 # fallback, если GitHub API недоступен
-PIN_VERSION="0.17.0"
+PIN_VERSION="0.19.0"
 WS_VERSION=""
 WS_VERSION_SOURCE=""
 AWG_SETTINGS="/opt/etc/awg-manager/settings.json"
