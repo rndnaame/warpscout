@@ -147,7 +147,7 @@ This writes `warpscout-account.json` next to the binary. You do it once - withou
 - `-p awg` is AmneziaWG, obfuscated WireGuard. On filtering networks plain WireGuard (`-p wg`) usually gets through nowhere at all, so start with `awg` right away.
 - `-P` additionally measures latency and packet loss **inside** the tunnel. The scan takes longer, but endpoints that connect and then pass nothing are weeded out.
 
-A scan takes a couple of minutes. The result is a table sorted so that the best endpoint is on top.
+A scan takes a couple of minutes. The result is a table sorted so that the best endpoint is on top: with `-P` by lower loss first, then lower `TUNNEL PING`, and on an equal `TUNNEL PING` by lower `ENDPOINT PING`; without `-P` by `ENDPOINT PING`.
 
 ![WARPSCOUT scan with -tun-ping](.github/assets/warpscout-tun-ping.png)
 
@@ -179,31 +179,33 @@ Or the other way round - keep only the countries or nodes you want:
 
 Import `warp.conf` into the [AmneziaWG](https://amnezia.org/) client (Windows, Android, Linux, macOS) like any other config. If you scanned with `-p wg`, you get a plain WireGuard config.
 
-Other formats (mihomo, usque), DNS, MTU and routing are covered in [configs and filters](docs/en/configs.md).
+Other formats (mihomo, Xray/3x-ui, sing-box, usque), DNS, MTU and routing are covered in [configs and filters](docs/en/configs.md).
 
 ## Reading the table
 
-| Column          | What it means                                                                                    |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `SEEN AS`       | The country websites will think you are in if you route traffic through this endpoint                |
-| `NODE`          | The Cloudflare edge node the tunnel landed on, as an airport code (`FRA`, `ARN`, `DME`)              |
-| `NODE LOCATION` | Where that node sits, city and country                                                               |
-| `ENDPOINT PING` | A plain ping to the endpoint address. It only tells you how far the address is                       |
-| `TUN PING`      | Latency **inside** the tunnel, to `1.1.1.1`. Appears with `-P`                                       |
-| `LOSS`          | Packet loss inside the tunnel. Appears with `-P`                                                     |
-| `SPEED`         | Download speed inside the tunnel. Appears with `-speed`                                              |
+| Column          | What it means                                                                           |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `NODE`          | The Cloudflare edge node the tunnel landed on, as an airport code (`FRA`, `ARN`, `DME`) |
+| `LOCATION`      | Where that node sits, city and country                                                  |
+| `SEEN AS`       | The country websites will think you are in if you route traffic through this endpoint   |
+| `ENDPOINT PING` | A plain ping to the endpoint address. It only tells you how far the address is          |
+| `TUNNEL PING`   | Latency **inside** the tunnel, to `1.1.1.1`. Appears with `-P`                          |
+| `LOSS`          | Packet loss inside the tunnel. Appears with `-P`                                        |
+| `Mbps`          | Download speed inside the tunnel. Appears with `-speed`                                 |
 
-`SEEN AS` and `NODE LOCATION` are different things: a tunnel can go through Frankfurt and still exit as Russia. `SEEN AS` answers "which country will websites see", `NODE` answers "through which node, and which filtering, does the traffic go".
+`SEEN AS` and `LOCATION` are different things: a tunnel can go through Frankfurt and still exit as Russia. `SEEN AS` answers "which country will websites see", `NODE` answers "through which node, and which filtering, does the traffic go".
 
 One subnet can hand out several different nodes, so rows with similar addresses but different nodes are perfectly normal.
 
-Besides the on-screen table the tool writes a report file, `warpscout-report-<timestamp>.txt`, with every endpoint it found. `-no-report` turns it off.
+Above the table is a block of figures: `WORKING` - how many of the probed endpoints work, `NODES` - which nodes they landed on, `PORTS` - which ports your network lets through.
+
+The on-screen table holds working endpoints only. Besides it the tool writes a report file, `warpscout-report-<timestamp>.txt`, with every endpoint it probed, the failed ones included. `-no-report` turns it off.
 
 ## If nothing works
 
 Go down the list, running the scan again at each step.
 
-1. **A `-p wg` scan finds nothing, or every endpoint ends up in the `torn down` list.** That is expected on a filtering network. Use `-p awg`.
+1. **A `-p wg` scan finds nothing.** That is expected on a filtering network. Use `-p awg`.
 
 2. **`-p awg` finds nothing either.** Change the fake first packet the connection opens with:
 
@@ -232,7 +234,7 @@ Go down the list, running the scan again at each step.
 
 ### What `torn down` means
 
-Some endpoints land in a separate `torn down` list instead of the working ones. Those connected and passed data at first, and were then cut mid-stream - that is what DPI does to a tunnel it does not like. In everyday use it looks like a VPN that connects, works for a few seconds and hangs for good.
+Some endpoints turn out torn down. Those connected and passed data at first, and were then cut mid-stream - that is what DPI does to a tunnel it does not like. In everyday use it looks like a VPN that connects, works for a few seconds and hangs for good.
 
 Only `-P` can see this. Without it the same endpoints look perfectly fine:
 
@@ -242,7 +244,7 @@ With `-P` it turns out every one of them gets cut:
 
 ![WARPSCOUT wg scan with -tun-ping](.github/assets/warpscout-wg-torn-down.png)
 
-Torn-down endpoints are never picked by `-best` or `-conf`. They are shown so you can see how much of the pool your network kills - which is the signal to change `-gen-i1`.
+Torn-down endpoints never make it into the on-screen table, `-best` or `-conf`. You see them in the `WORKING` count (`24 / 28 probed` - four do not work) and in the report file, as a separate `torn down` list. If a sizeable part of the pool fails, that is the signal to change `-gen-i1`.
 
 ## Commands
 
@@ -261,20 +263,22 @@ Torn-down endpoints are never picked by `-best` or `-conf`. They are shown so yo
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
 | `-p, -proto`            | Protocol: `wg`, `awg`, `masque`, `masque-h2` (default `wg`)                                       |
 | `-P, -tun-ping`         | Measure latency and loss inside the tunnel, and weed out torn-down endpoints                      |
+| `-ping-target ADDR`     | Address or hostname the in-tunnel ping with `-P` measures to (default `1.1.1.1`)                  |
 | `-best`                 | Print one best `ip:port` instead of the tables                                                    |
 | `-conf FILE`            | Write a ready config for the best endpoint (`-conf -` prints it instead)                          |
 | `-node`, `-country`     | Keep only these nodes or countries, comma-separated                                               |
 | `-exclude-node`, `-exclude-country` | Drop them instead. Stacks with the two above                                          |
 | `-n, -sample N`         | Addresses to try per subnet (default 5)                                                           |
 | `-f, -full`             | Try every address of every subnet. Slow but thorough                                              |
-| `-speed`                | Add the `SPEED` column - a download test. Noticeably slower                                       |
+| `-speed`                | Add the `Mbps` column - a download test. Noticeably slower                                        |
 | `-6, -ipv6`             | Scan IPv6 endpoints instead of IPv4                                                               |
-| `-o FILE`, `-no-report` | Where to write the report file, or skip it entirely                                               |
+| `-I, -interface NAME`   | Work through this network interface (Linux)                                                       |
+| `-o, -output FILE`, `-no-report` | Where to write the report file, or skip it entirely                                               |
 | `-emoji`                | Show country flags next to regions                                                                |
 | `-json`                 | Print scan results as JSON on stdout                                                              |
 | `-stream-json`          | Stream progress and results as newline-delimited JSON on stdout (for GUIs)                         |
 | `-t, -timeout N`        | Per-request timeout in seconds (default 2)                                                        |
-| `-jt N`                 | How many tunnels to bring up at once (default 10)                                                 |
+| `-jt, -tunnel-jobs N`   | How many tunnels to bring up at once (default 10)                                                 |
 
 The full flag list of any command is `warpscout <command> -h`, for example `.\warpscout.exe scan -h`.
 
@@ -309,3 +313,5 @@ The full flag list of any command is `warpscout <command> -h`, for example `.\wa
   &nbsp;&nbsp;&nbsp;
   <a href="https://nowpayments.io/donation/vernette"><img src="https://nowpayments.io/images/embeds/payments-button-white.svg" height="40" alt="NOWPayments"></a>
 </p>
+
+
